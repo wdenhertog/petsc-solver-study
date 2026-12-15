@@ -13,6 +13,7 @@ import itertools
 import json
 import math
 import os
+import random
 import subprocess
 from pathlib import Path
 
@@ -290,6 +291,30 @@ def build_run_specs(problem_name: str, problem_cfg: dict) -> list[dict]:
     return specs
 
 
+def expand_repetitions(
+    specs: list[dict], repetitions: int, seed: int = 0
+) -> list[dict]:
+    """Repeat each spec in independently shuffled, reproducible passes."""
+    if isinstance(repetitions, bool) or not isinstance(repetitions, int):
+        raise ValueError("'repetitions' must be a positive integer.")
+    if repetitions < 1:
+        raise ValueError("'repetitions' must be a positive integer.")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("'repetition_seed' must be an integer.")
+
+    if repetitions == 1:
+        return specs
+
+    expanded = []
+    for repeat_index in range(1, repetitions + 1):
+        repeated_specs = [spec.copy() for spec in specs]
+        random.Random(seed + repeat_index - 1).shuffle(repeated_specs)
+        expanded.extend(
+            {**spec, "repeat_index": repeat_index} for spec in repeated_specs
+        )
+    return expanded
+
+
 def build_command(
     backend: str, problem: str, assembly_mode: str, nprocs: int
 ) -> list[str]:
@@ -445,11 +470,33 @@ def main():
 
     # 2. Build the baseline specs
     all_specs = []
+    warmup_specs = []
     for name, cfg in config["problems"].items():
         specs = build_run_specs(name, cfg)
         for s in specs:
             s["problem_kind"] = cfg["kind"]
-        all_specs.extend(specs)
+        try:
+            all_specs.extend(
+                expand_repetitions(
+                    specs,
+                    cfg.get("repetitions", 1),
+                    cfg.get("repetition_seed", 0),
+                )
+            )
+        except ValueError as exc:
+            raise SystemExit(f"Invalid repetition settings for '{name}': {exc}")
+
+        warmup_runs = cfg.get("warmup_runs", 0)
+        if (
+            isinstance(warmup_runs, bool)
+            or not isinstance(warmup_runs, int)
+            or warmup_runs < 0
+        ):
+            raise SystemExit(
+                f"Invalid warmup_runs for '{name}': must be a non-negative integer."
+            )
+        if specs:
+            warmup_specs.extend([specs[0]] * warmup_runs)
 
     # 3. Slurm Variables
     array_id = int(os.environ.get("SLURM_ARRAY_TASK_ID", "0"))
@@ -495,26 +542,38 @@ def main():
             # Print a clean summary of the solver parameters
             solver_summary = f"{spec['solver'].get('ksp_type', 'N/A')} + {spec['solver'].get('pc_type', 'N/A')}"
             print(
-                f" -> {spec['problem']} ({spec['backend']}, {spec['assembly_mode']}) | Mesh: {spec['mesh']} | Solver: {solver_summary}"
+                f" -> {spec['problem']} ({spec['backend']}, {spec['assembly_mode']}) | "
+                f"Mesh: {spec['mesh']} | Solver: {solver_summary} | "
+                f"Repeat: {spec.get('repeat_index', 'single')}"
             )
         print("...\nDry run complete. No simulations were executed.")
         return
 
     # 8. Execute the chunk (Only reached if --dry-run is omitted)
+    for warmup_index, spec in enumerate(warmup_specs, start=1):
+        print(
+            f"Warm-up {warmup_index}/{len(warmup_specs)}: "
+            f"{spec['problem']} ({spec['backend']}, {spec['assembly_mode']})"
+        )
+        result = run(spec, target_nprocs, timeout_s=args.timeout_s)
+        if "error" in result or result.get("success") is False:
+            raise SystemExit(f"Warm-up run failed: {result.get('error', result)}")
+
     with open(results_file, "w") as f:
         for nprocs, spec in my_jobs:
             result = run(spec, nprocs, timeout_s=args.timeout_s)
-            log(
-                f,
-                result,
-                problem=spec["problem"],
-                backend=spec["backend"],
-                assembly_mode=spec["assembly_mode"],
-                nprocs=nprocs,
+            context = {
+                "problem": spec["problem"],
+                "backend": spec["backend"],
+                "assembly_mode": spec["assembly_mode"],
+                "nprocs": nprocs,
                 **spec["mesh"],
                 **spec["param"],
                 **spec["solver"],
-            )
+            }
+            if "repeat_index" in spec:
+                context["repeat_index"] = spec["repeat_index"]
+            log(f, result, **context)
 
 
 if __name__ == "__main__":

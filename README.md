@@ -68,6 +68,31 @@ Each run folder under [results/json](results/json) includes:
 
 The copied config contains metadata and stores source config as a repo-relative path for privacy.
 
+### Wound Dressing Solver Refinement
+
+Focused follow-up configs compare matched GMRES/FGMRES restart sizes, repeat each
+case five times in a reproducibly shuffled order, and perform one unrecorded
+warm-up per invocation:
+
+- `configs/benchmarks/wound_dressing_2d_refinement.yaml`
+- `configs/benchmarks/wound_dressing_3d_ksp_refinement.yaml`
+- `configs/benchmarks/wound_dressing_3d_pc_refinement.yaml`
+
+Run each config once per MPI size, reusing one `RUN_ID` across sizes for that
+config and choosing a new ID for a fresh campaign. For example:
+
+```bash
+RUN_ID=wd-2d-refine-20261215 TARGET_NPROCS=4 pixi run benchmark \
+  --config configs/benchmarks/wound_dressing_2d_refinement.yaml
+RUN_ID=wd-2d-refine-20261215 TARGET_NPROCS=8 pixi run benchmark \
+  --config configs/benchmarks/wound_dressing_2d_refinement.yaml
+RUN_ID=wd-2d-refine-20261215 TARGET_NPROCS=16 pixi run benchmark \
+  --config configs/benchmarks/wound_dressing_2d_refinement.yaml
+```
+
+Each measured JSONL record includes `repeat_index`; use its median solve time
+when ranking repeated configurations.
+
 ## Config Shape
 
 Today, campaigns are problem-centric and solver-sweep-centric:

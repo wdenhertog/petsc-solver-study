@@ -1,0 +1,53 @@
+problems:
+  wound_dressing:
+    backend: python
+    assembly_mode: ufl_highlevel
+    kind: transient
+    mesh_cases:
+      - nx: 20
+        nz: 3
+      - nx: 40
+        nz: 6
+      - nx: 80
+        nz: 12
+    param_sweep:
+      dimension: [2]
+      T_tilde: [0.2]
+      t_star: [1.0]
+      Q0: [1e-7]
+      Q_inf: [5e-9]
+      tau: [2e5]
+      h_m: [1e-7]
+      S_eq: [0.5]
+      wound_size: [0.04]
+      H: [0.005]
+      L: [0.1]
+    repetitions: 5
+    repetition_seed: 20261215
+    warmup_runs: 1
+    solver_sweep:
+      ts:
+        - ts_type: bdf
+          extra:
+            ts_bdf_order: 2
+      ksp:
+        - ksp_type: cg
+          extra: {}
+        - ksp_type: gmres
+          extra:
+            ksp_gmres_restart: 40
+        - ksp_type: gmres
+          extra:
+            ksp_gmres_restart: 60
+        - ksp_type: fgmres
+          extra:
+            ksp_gmres_restart: 40
+        - ksp_type: fgmres
+          extra:
+            ksp_gmres_restart: 60
+      pc:
+        - pc_type: jacobi
+          extra:
+            pc_jacobi_type: diagonal
+        - pc_type: bjacobi
+          extra: {}
