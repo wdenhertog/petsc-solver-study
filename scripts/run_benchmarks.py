@@ -296,11 +296,11 @@ def expand_repetitions(
 ) -> list[dict]:
     """Repeat each spec in independently shuffled, reproducible passes."""
     if isinstance(repetitions, bool) or not isinstance(repetitions, int):
-        raise ValueError("'repetitions' must be a positive integer.")
+        raise TypeError("'repetitions' must be a positive integer.")
     if repetitions < 1:
         raise ValueError("'repetitions' must be a positive integer.")
     if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("'repetition_seed' must be an integer.")
+        raise TypeError("'repetition_seed' must be an integer.")
 
     if repetitions == 1:
         return specs
