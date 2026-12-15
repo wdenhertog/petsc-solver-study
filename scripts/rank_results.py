@@ -145,6 +145,11 @@ def infer_group_cols(valid: pd.DataFrame, run_config: dict | None) -> list[str]:
                 params = problem_cfg.get("param_sweep", {})
                 if isinstance(mesh, dict):
                     config_keys.extend(mesh.keys())
+                mesh_cases = problem_cfg.get("mesh_cases")
+                if isinstance(mesh_cases, list):
+                    for mesh_case in mesh_cases:
+                        if isinstance(mesh_case, dict):
+                            config_keys.extend(mesh_case.keys())
                 if isinstance(params, dict):
                     config_keys.extend(params.keys())
 

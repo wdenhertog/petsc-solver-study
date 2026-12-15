@@ -105,8 +105,14 @@ def get_instance_keys(problem_cfg: dict, sub_df: pd.DataFrame) -> list[str]:
 
     if isinstance(mesh, dict):
         keys.extend([k for k in mesh if k in sub_df.columns])
+    mesh_cases = problem_cfg.get("mesh_cases", []) if isinstance(problem_cfg, dict) else []
+    if isinstance(mesh_cases, list):
+        for mesh_case in mesh_cases:
+            if isinstance(mesh_case, dict):
+                keys.extend([k for k in mesh_case if k in sub_df.columns])
     if isinstance(params, dict):
         keys.extend([k for k in params if k in sub_df.columns])
+    keys = list(dict.fromkeys(keys))
 
     if "nprocs" in sub_df.columns and "nprocs" not in keys:
         keys = ["nprocs"] + keys

@@ -198,11 +198,31 @@ def resolve_assembly_modes(problem_name: str, problem_cfg: dict) -> list[str]:
     return normalized
 
 
+def resolve_mesh_combos(problem_name: str, problem_cfg: dict) -> list[dict]:
+    if "mesh_cases" in problem_cfg:
+        if "mesh_sweep" in problem_cfg:
+            raise ValueError(
+                f"Problem '{problem_name}' must define either 'mesh_sweep' or 'mesh_cases', not both."
+            )
+        mesh_cases = problem_cfg["mesh_cases"]
+        if not isinstance(mesh_cases, list) or not mesh_cases:
+            raise ValueError(
+                f"Problem '{problem_name}' field 'mesh_cases' must be a non-empty list of mappings."
+            )
+        if any(not isinstance(case, dict) or not case for case in mesh_cases):
+            raise TypeError(
+                f"Problem '{problem_name}' field 'mesh_cases' entries must be non-empty mappings."
+            )
+        return mesh_cases
+
+    return product_dict(problem_cfg.get("mesh_sweep", {}))
+
+
 def build_run_specs(problem_name: str, problem_cfg: dict) -> list[dict]:
     """Expand one problem's config into a flat list of benchmark specs."""
     backends = resolve_backends(problem_name, problem_cfg)
     assembly_modes = resolve_assembly_modes(problem_name, problem_cfg)
-    mesh_combos = product_dict(problem_cfg.get("mesh_sweep", {}))
+    mesh_combos = resolve_mesh_combos(problem_name, problem_cfg)
     param_combos = product_dict(problem_cfg.get("param_sweep", {}))
     problem_kind = problem_cfg["kind"]
 
