@@ -64,8 +64,12 @@ class WoundDressingProblem:
         nx: int = 40,
         ny: int = 40,
         nz: int = 6,
+        dimension: int = 3,
     ):
+        if dimension not in (2, 3):
+            raise ValueError("dimension must be 2 or 3")
         self.nd = nd
+        self.dimension = dimension
         self.comm = MPI.COMM_WORLD
         self.rank = self.comm.rank
 
@@ -78,20 +82,36 @@ class WoundDressingProblem:
 
     @classmethod
     def from_dimensional(
-        cls, p: dict[str, float], nx: int = 40, ny: int = 40, nz: int = 6
+        cls,
+        p: dict[str, float],
+        nx: int = 40,
+        ny: int = 40,
+        nz: int = 6,
+        dimension: int = 3,
     ) -> "WoundDressingProblem":
         s = get_char_scales(p)
         nd = get_nondim_params(p, s)
-        return cls(nd, nx, ny, nz)
+        return cls(nd, nx, ny, nz, dimension=dimension)
 
     def _build_mesh(self, nx: int, ny: int, nz: int) -> None:
         nd = self.nd
-        self.domain = mesh.create_box(
-            self.comm,
-            [np.array([0.0, 0.0, 0.0]), np.array([nd["L_tilde"], nd["W_tilde"], 1.0])],
-            [nx, ny, nz],
-            mesh.CellType.tetrahedron,
-        )
+        if self.dimension == 2:
+            self.domain = mesh.create_rectangle(
+                self.comm,
+                [np.array([0.0, 0.0]), np.array([nd["L_tilde"], 1.0])],
+                [nx, nz],
+                mesh.CellType.triangle,
+            )
+        else:
+            self.domain = mesh.create_box(
+                self.comm,
+                [
+                    np.array([0.0, 0.0, 0.0]),
+                    np.array([nd["L_tilde"], nd["W_tilde"], 1.0]),
+                ],
+                [nx, ny, nz],
+                mesh.CellType.tetrahedron,
+            )
 
     def _build_function_spaces(self) -> None:
         self.V = fem.functionspace(self.domain, ("Lagrange", 1))
@@ -113,36 +133,49 @@ class WoundDressingProblem:
         fdim = self.domain.topology.dim - 1
         self.domain.topology.create_connectivity(fdim, self.domain.topology.dim)
 
-        # Get bounds of wounded area
+        # In 2D the model is an x-z cross-section, so the wound is a strip in x.
         lw = nd["lw_tilde"]
         Lx = nd["L_tilde"]
-        Ly = nd["W_tilde"]
         xmin = (Lx - lw) / 2
         xmax = (Lx + lw) / 2
-        ymin = (Ly - lw) / 2
-        ymax = (Ly + lw) / 2
+        if self.dimension == 2:
+            def bottom(x: NDArray[np.float64]) -> NDArray[np.bool_]:
+                return np.isclose(x[1], 0.0, atol=EPS)
 
-        def bottom_wound(x: NDArray[np.float64]) -> NDArray[np.bool_]:
-            """Check if a point is within the wound region."""
-            on_bottom = np.isclose(x[2], 0.0, atol=EPS)
-            in_x = (x[0] >= xmin - EPS) & (x[0] <= xmax + EPS)
-            in_y = (x[1] >= ymin - EPS) & (x[1] <= ymax + EPS)
-            return on_bottom & in_x & in_y
+            def top_surface(x: NDArray[np.float64]) -> NDArray[np.bool_]:
+                return np.isclose(x[1], 1.0, atol=EPS)
 
-        def bottom_healthy(x: NDArray[np.float64]) -> NDArray[np.bool_]:
-            """Everything outside the wound region is healthy skin."""
-            on_bottom = np.isclose(x[2], 0.0, atol=EPS)
-            in_x = (x[0] >= xmin - EPS) & (x[0] <= xmax + EPS)
-            in_y = (x[1] >= ymin - EPS) & (x[1] <= ymax + EPS)
-            return on_bottom & ~(in_x & in_y)
+            fi_bottom = mesh.locate_entities_boundary(self.domain, fdim, bottom)
+            mid = mesh.compute_midpoints(self.domain, fdim, fi_bottom)
+            in_wound = (mid[:, 0] >= xmin - EPS) & (mid[:, 0] <= xmax + EPS)
+            fi_wound = fi_bottom[in_wound]
+            fi_healthy = fi_bottom[~in_wound]
+            fi_top = mesh.locate_entities_boundary(self.domain, fdim, top_surface)
+        else:
+            Ly = nd["W_tilde"]
+            ymin = (Ly - lw) / 2
+            ymax = (Ly + lw) / 2
 
-        def top_surface(x: NDArray[np.float64]) -> NDArray[np.bool_]:
-            """The top of the box is the dressing surface."""
-            return np.isclose(x[2], 1.0, atol=EPS)
+            def bottom_wound(x: NDArray[np.float64]) -> NDArray[np.bool_]:
+                on_bottom = np.isclose(x[2], 0.0, atol=EPS)
+                in_x = (x[0] >= xmin - EPS) & (x[0] <= xmax + EPS)
+                in_y = (x[1] >= ymin - EPS) & (x[1] <= ymax + EPS)
+                return on_bottom & in_x & in_y
 
-        fi_wound = mesh.locate_entities_boundary(self.domain, fdim, bottom_wound)
-        fi_healthy = mesh.locate_entities_boundary(self.domain, fdim, bottom_healthy)
-        fi_top = mesh.locate_entities_boundary(self.domain, fdim, top_surface)
+            def bottom_healthy(x: NDArray[np.float64]) -> NDArray[np.bool_]:
+                on_bottom = np.isclose(x[2], 0.0, atol=EPS)
+                in_x = (x[0] >= xmin - EPS) & (x[0] <= xmax + EPS)
+                in_y = (x[1] >= ymin - EPS) & (x[1] <= ymax + EPS)
+                return on_bottom & ~(in_x & in_y)
+
+            def top_surface(x: NDArray[np.float64]) -> NDArray[np.bool_]:
+                return np.isclose(x[2], 1.0, atol=EPS)
+
+            fi_wound = mesh.locate_entities_boundary(self.domain, fdim, bottom_wound)
+            fi_healthy = mesh.locate_entities_boundary(
+                self.domain, fdim, bottom_healthy
+            )
+            fi_top = mesh.locate_entities_boundary(self.domain, fdim, top_surface)
 
         all_indices = np.concatenate([fi_wound, fi_healthy, fi_top])
         all_tags = np.concatenate(
@@ -161,37 +194,8 @@ class WoundDressingProblem:
         self.ds = Measure("ds", domain=self.domain, subdomain_data=self.facet_tags)
 
     def _tag_cells(self) -> None:
-        """Tag 3D cells into distinct layers and assign material properties to each layer."""
-
-        z_contact = 0.1
-        z_transfer = 0.5
-
-        def layer_contact(x: NDArray[np.float64]) -> NDArray[np.bool_]:
-            return x[2] <= z_contact + 1e-10
-
-        def layer_transfer(x: NDArray[np.float64]) -> NDArray[np.bool_]:
-            return (x[2] > z_contact - 1e-10) & (x[2] <= z_transfer + 1e-10)
-
-        def layer_spreading(x: NDArray[np.float64]) -> NDArray[np.bool_]:
-            return x[2] > z_transfer - 1e-10
-
-        tdim = self.domain.topology.dim
-        cells_contact = mesh.locate_entities(self.domain, tdim, layer_contact)
-        cells_transfer = mesh.locate_entities(self.domain, tdim, layer_transfer)
-        cells_spreading = mesh.locate_entities(self.domain, tdim, layer_spreading)
-
-        # --- Assign the physical anisotropy values ---
-        # k_lateral / k_vertical
-        a_contact = 0.1  # High resistance laterally, forces fluid strictly upwards
-        a_transfer = 0.05  # Continues pulling fluid vertically
-        a_spreading = (
-            10.0  # High lateral permeability, rapidly spreads fluid at the top
-        )
-
-        # Because DG0 DoFs map 1:1 with local cell indices, we can assign directly:
-        self.anisotropy_field.x.array[cells_contact] = a_contact
-        self.anisotropy_field.x.array[cells_transfer] = a_transfer
-        self.anisotropy_field.x.array[cells_spreading] = a_spreading
+        """Assign the same material anisotropy throughout the single dressing layer."""
+        self.anisotropy_field.x.array[:] = self.nd["anisotropy"]
 
     def _set_initial_condition(self) -> None:
         S_init = self.nd.get("S_init", self.nd["S_wr"] + 0.01)
@@ -214,7 +218,7 @@ class WoundDressingProblem:
         S_eq = fem.Constant(self.domain, PETSc.ScalarType(nd["S_eq"]))
         Bo = nd["Bo"]
         anisotropy_field = self.anisotropy_field
-        z_coord = SpatialCoordinate(self.domain)[2]
+        z_coord = SpatialCoordinate(self.domain)[self.dimension - 1]
 
         def S_vG(p_expr):
             # Use a non-negative pressure magnitude to avoid invalid fractional powers
@@ -238,13 +242,14 @@ class WoundDressingProblem:
         def darcy_flux(p_expr: fem.Function) -> fem.Function:
             """
             Nondimensional Darcy flux vector (Pressure-Based).
-            u_tilde = K_tilde * k_r(p) * grad(p + Bo * z_tilde)
-            K_tilde is diagonal (anisotropy, anisotropy, 1)
+            Lateral permeability is scaled by anisotropy; vertical permeability is 1.
             """
             head = p_expr + Bo * z_coord
             g_h = grad(head)
             kr = k_r(p_expr)
 
+            if self.dimension == 2:
+                return kr * as_vector([anisotropy_field * g_h[0], g_h[1]])
             return kr * as_vector(
                 [anisotropy_field * g_h[0], anisotropy_field * g_h[1], g_h[2]]
             )

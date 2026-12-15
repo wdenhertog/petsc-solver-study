@@ -47,13 +47,16 @@ class WoundDressingBenchProblem(Problem):
         nx = opts.getInt("nx", 40)
         ny = opts.getInt("ny", 40)
         nz = opts.getInt("nz", 6)
+        dimension = opts.getInt("dimension", 3)
         t_tilde_final = opts.getReal("T_tilde", 0.5)
         t_star = opts.getReal("t_star", 1.0)
         save_vtx = bool(opts.getBool("wd_save_vtx", False))
 
         scales = get_char_scales(params)
         nd = get_nondim_params(params, scales)
-        self._problem = WoundDressingProblem(nd, nx=nx, ny=ny, nz=nz)
+        self._problem = WoundDressingProblem(
+            nd, nx=nx, ny=ny, nz=nz, dimension=dimension
+        )
 
         output_path = None
         if save_vtx:

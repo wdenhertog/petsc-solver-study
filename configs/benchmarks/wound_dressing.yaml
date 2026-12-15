@@ -3,11 +3,15 @@ problems:
     backend: python
     assembly_mode: ufl_highlevel
     kind: transient
-    mesh_sweep:
-      nx: [40,80]
-      ny: [40,80]
-      nz: [6,12,24]
+    mesh_cases:
+      - nx: 40
+        ny: 40
+        nz: 6
+      - nx: 60
+        ny: 60
+        nz: 9
     param_sweep:
+      dimension: [3]
       T_tilde: [0.2]
       t_star: [1.0]
       Q0: [1e-7]
@@ -20,6 +24,7 @@ problems:
       L: [0.10]
       W: [0.10]
     labels:
+      dimension: Spatial dimension
       nx: Mesh cells in x
       ny: Mesh cells in y
       nz: Mesh cells in z
@@ -36,19 +41,9 @@ problems:
       W: Dressing width
     solver_sweep:
       ts:
-        - ts_type: beuler
-          extra: {}
-        - ts_type: cn
-          extra: {}
         - ts_type: bdf
           extra:
             ts_bdf_order: 2
-        - ts_type: theta
-          extra:
-            ts_theta_theta: 0.7
-        - ts_type: arkimex
-          extra:
-            ts_arkimex_type: ars122
       ksp:
         - ksp_type: cg
           extra: {}
