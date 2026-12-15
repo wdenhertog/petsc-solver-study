@@ -95,6 +95,7 @@ problems:
 Key points:
 
 - mesh_sweep and param_sweep define the problem instance dimensions
+- mesh_sweep values are combined as a Cartesian product; use mesh_cases for explicit paired mesh refinements
 - solver_sweep defines how PETSc is configured
 - labels lets the dashboard render human-friendly control names
 
