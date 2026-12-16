@@ -12,8 +12,7 @@ problems:
         nz: 12
     param_sweep:
       dimension: [2]
-      T_tilde: [0.2]
-      t_star: [1.0]
+      T_hours: [24.0]
       S_init: [0.9]
       Q0: [1e-7]
       Q_inf: [1e-7]
@@ -27,8 +26,7 @@ problems:
       dimension: Spatial dimension
       nx: Mesh cells along the dressing length
       nz: Mesh cells through the dressing thickness
-      T_tilde: Final nondimensional time
-      t_star: Time-scale multiplier
+      T_hours: Final physical time (hours)
       S_init: Initial saturation
       Q0: Initial wound flux
       Q_inf: Chronic wound flux

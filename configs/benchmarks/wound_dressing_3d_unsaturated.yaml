@@ -12,8 +12,7 @@ problems:
         nz: 9
     param_sweep:
       dimension: [3]
-      T_tilde: [0.2]
-      t_star: [1.0]
+      T_hours: [24.0]
       S_init: [0.06]
       Q0: [1e-7]
       Q_inf: [5e-9]
@@ -29,8 +28,7 @@ problems:
       nx: Mesh cells in x
       ny: Mesh cells in y
       nz: Mesh cells in z
-      T_tilde: Final nondimensional time
-      t_star: Time-scale multiplier
+      T_hours: Final physical time (hours)
       S_init: Initial saturation
       Q0: Initial wound flux
       Q_inf: Chronic wound flux

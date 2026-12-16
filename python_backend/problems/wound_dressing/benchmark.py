@@ -1,5 +1,6 @@
 """Benchmark adapter for the wound-dressing FEniCSx model."""
 
+import math
 import time
 from pathlib import Path
 from typing import cast
@@ -55,11 +56,20 @@ class WoundDressingBenchProblem(Problem):
         if model_name not in ("van_genuchten_mualem", "exponential", "smooth_exponential"):
             raise ValueError(f"Unknown constitutive model: {model_name}")
         constitutive_model = cast(ConstitutiveModel, model_name)
-        t_tilde_final = opts.getReal("T_tilde", 0.5)
-        t_star = opts.getReal("t_star", 1.0)
         save_vtx = bool(opts.getBool("wd_save_vtx", False))
 
         scales = get_char_scales(params)
+        if opts.hasName("T_hours"):
+            if opts.hasName("T_tilde") or opts.hasName("t_star"):
+                raise ValueError("T_hours cannot be combined with T_tilde or t_star")
+            hours = opts.getReal("T_hours")
+            if not math.isfinite(hours) or hours <= 0:
+                raise ValueError("T_hours must be finite and positive")
+            t_tilde_final = hours * 3600.0 / scales["t_star"]
+            t_star = scales["t_star"]
+        else:
+            t_tilde_final = opts.getReal("T_tilde", 0.5)
+            t_star = opts.getReal("t_star", 1.0)
         nd = get_nondim_params(params, scales, constitutive_model=constitutive_model)
         self._problem = WoundDressingProblem(
             nd, nx=nx, ny=ny, nz=nz, dimension=dimension, constitutive_model=constitutive_model
@@ -114,3 +124,6 @@ class WoundDressingBenchProblem(Problem):
         result.residual = self._problem.p.x.petsc_vec.norm()
         result.details["constitutive_model"] = constitutive_model
         result.details["effective_solver"] = solver.effective_solver
+        result.details["time_scale_seconds"] = scales["t_star"]
+        result.details["target_time_hours"] = t_tilde_final * scales["t_star"] / 3600.0
+        result.details["final_time_hours"] = solver.final_time * scales["t_star"] / 3600.0

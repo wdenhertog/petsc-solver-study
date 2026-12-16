@@ -24,9 +24,9 @@ def get_default_physical_params() -> dict[str, float]:
         "S_wr": 0.05,  # residual saturation [-]
         "p0": 1e4,  # exponential retention pressure scale [Pa], illustrative
         "kr_exponent": 2.0,  # exponential model relative-permeability exponent [-]
-        # Optional specific storage adds capacity in saturated regions and also
-        # changes unsaturated storage; it is not a measured material property.
-        "S_s": 0.0,
+        # Specific storage adds capacity in saturated regions and also changes
+        # unsaturated storage; it is not a measured material property.
+        "S_s": 1e-3,
         # boundary conditions
         "Q0": 1e-7,  # initial wound flux [m/s]
         "Q_inf": 5e-9,  # chronic baseline flux [m/s]

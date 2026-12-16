@@ -87,6 +87,15 @@ screening configs are:
 
 The saturated cases start at `S_init = 0.9` and have constant wound flux and
 zero evaporation; they are initially near-saturated, not fully saturated.
+All four screening configs run for `T_hours: [24.0]` physical hours. The adapter
+converts hours to nondimensional time using the characteristic time scale
+computed from each case's physical parameters, and records the target and
+actual physical times in `details`. At the default thickness, the scale is
+1062.5 seconds and 24 hours is approximately 81.32 nondimensional time units.
+The model's default specific storage is `S_s = 1e-3`. Results from older runs
+with different physics or duration should not be compared as solver timings.
+`T_hours` cannot be combined with the legacy `T_tilde` or `t_star` options;
+configs using those legacy options retain their previous behavior.
 Results include the effective TS, KSP, and PC types in `details`. The
 `residual` field is the pressure-vector norm, not a solver residual. VTX output
 is disabled by default; `wd_save_vtx` enables it.

@@ -21,7 +21,10 @@ class Options:
     def __init__(self, values):
         self.values = values
 
-    def getReal(self, name, default):
+    def hasName(self, name):
+        return name in self.values
+
+    def getReal(self, name, default=None):
         return self.values.get(name, default)
 
     def getInt(self, name, default):
@@ -71,6 +74,7 @@ class WoundDressingBenchmarkTests(unittest.TestCase):
                     problem = benchmark._problem
                     self.assertEqual(problem.constitutive_model, "smooth_exponential")
                     self.assertEqual(problem.nd["S_init"], saturation)
+                    self.assertEqual(problem.nd["S_s"], 1e-3)
                     self.assertEqual(problem.nd["Q0_tilde"], problem.nd["Q_inf_tilde"])
                     self.assertEqual(problem.nd["h_tilde"], 0.0)
                     problem.S_out.interpolate(problem.S_expr)
@@ -110,6 +114,36 @@ class WoundDressingBenchmarkTests(unittest.TestCase):
                 Options({"dimension": 2, "nx": 4, "nz": 2}), result
             )
         self.assertFalse(result.success)
+
+    def test_physical_duration_tracks_characteristic_scale(self):
+        for thickness in (0.005, 0.01):
+            with self.subTest(thickness=thickness):
+                result = BenchmarkResult()
+                with patch(
+                    "python_backend.problems.wound_dressing.benchmark.WoundDressingSolver",
+                    side_effect=StubSolver,
+                ) as solver:
+                    WoundDressingBenchProblem().run_transient_benchmark(
+                        Options({"dimension": 2, "nx": 4, "nz": 2,
+                                 "H": thickness, "T_hours": 24.0}), result
+                    )
+                scale = 1062.5 * (thickness / 0.005) ** 2
+                self.assertAlmostEqual(solver.call_args.kwargs["T_tilde"], 86400 / scale)
+                self.assertAlmostEqual(solver.call_args.kwargs["t_star"], scale)
+                self.assertAlmostEqual(result.details["final_time_hours"], 24.0)
+                self.assertTrue(result.success)
+
+    def test_physical_duration_rejects_conflicting_or_invalid_options(self):
+        for extra in ({"T_tilde": 1.0}, {"t_star": 1.0}):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "cannot be combined"):
+                WoundDressingBenchProblem().run_transient_benchmark(
+                    Options({"T_hours": 24.0, **extra}), BenchmarkResult()
+                )
+        for hours in (0.0, -1.0, float("nan"), float("inf")):
+            with self.subTest(hours=hours), self.assertRaisesRegex(ValueError, "finite and positive"):
+                WoundDressingBenchProblem().run_transient_benchmark(
+                    Options({"T_hours": hours}), BenchmarkResult()
+                )
 
     def test_real_runs_honor_solver_options_and_report_stats(self):
         for dimension, saturation, ksp, pc in (
