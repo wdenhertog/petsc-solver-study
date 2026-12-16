@@ -100,11 +100,36 @@ Results include the effective TS, KSP, and PC types in `details`. The
 `residual` field is the pressure-vector norm, not a solver residual. VTX output
 is disabled by default; `wd_save_vtx` enables it.
 
-### Wound Dressing Solver Refinement
+### Wound Dressing 24-hour Solver Refinement
+
+The 24-hour refinement configs retain the four screening cases and their meshes:
+
+- `configs/benchmarks/wound_dressing_2d_unsaturated_24h_refinement.yaml`
+- `configs/benchmarks/wound_dressing_2d_saturated_24h_refinement.yaml`
+- `configs/benchmarks/wound_dressing_3d_unsaturated_24h_refinement.yaml`
+- `configs/benchmarks/wound_dressing_3d_saturated_24h_refinement.yaml`
+
+Each compares FGMRES restart lengths 40, 60 and 100 with diagonal Jacobi,
+block Jacobi and aggregation GAMG, with five shuffled repetitions and one
+unrecorded warm-up per non-empty chunk. Run each config separately for
+`TARGET_NPROCS=4`, `8`, and `16`; reuse the same fresh `RUN_ID` across process
+counts for that config, but not across configs. For example:
+
+```bash
+RUN_ID=wd-24h-2d-unsat-refine-20261216 TARGET_NPROCS=4 pixi run benchmark \
+  --config configs/benchmarks/wound_dressing_2d_unsaturated_24h_refinement.yaml
+```
+
+Each 2D config contains 135 measured runs per process count; each 3D config
+contains 90. Use repeated-run medians and check failures rather than ranking
+individual fast runs. Benchmark runs do not collect backflow diagnostics, so
+validate backflow and solution quality separately.
+
+### Earlier Short-Time Solver Refinement
 
 Focused follow-up configs compare matched GMRES/FGMRES restart sizes, repeat each
 case five times in a reproducibly shuffled order, and perform one unrecorded
-warm-up per invocation:
+warm-up per invocation. These use `T_tilde: 0.2`, not the 24-hour cases above:
 
 - `configs/benchmarks/wound_dressing_2d_refinement.yaml`
 - `configs/benchmarks/wound_dressing_3d_ksp_refinement.yaml`
