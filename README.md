@@ -68,6 +68,29 @@ Each run folder under [results/json](results/json) includes:
 
 The copied config contains metadata and stores source config as a repo-relative path for privacy.
 
+### Wound Dressing Benchmarks
+
+The wound-dressing benchmark contains a synchronized copy of the research model,
+its parameters, and diagnostics in `python_backend/problems/wound_dressing/`.
+When the research model changes, synchronize these files and preserve the
+benchmark-specific solver statistics, optional VTX output, and PETSc option
+handling.
+
+The default constitutive law is `smooth_exponential`. The `constitutive_model`
+parameter can also select `exponential` or `van_genuchten_mualem`. The four
+screening configs are:
+
+- `configs/benchmarks/wound_dressing_2d_unsaturated.yaml`
+- `configs/benchmarks/wound_dressing_2d_saturated.yaml`
+- `configs/benchmarks/wound_dressing_3d_unsaturated.yaml`
+- `configs/benchmarks/wound_dressing_3d_saturated.yaml`
+
+The saturated cases start at `S_init = 0.9` and have constant wound flux and
+zero evaporation; they are initially near-saturated, not fully saturated.
+Results include the effective TS, KSP, and PC types in `details`. The
+`residual` field is the pressure-vector norm, not a solver residual. VTX output
+is disabled by default; `wd_save_vtx` enables it.
+
 ### Wound Dressing Solver Refinement
 
 Focused follow-up configs compare matched GMRES/FGMRES restart sizes, repeat each

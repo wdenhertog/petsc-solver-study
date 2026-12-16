@@ -2,6 +2,7 @@
 
 import time
 from pathlib import Path
+from typing import cast
 
 from mpi4py import MPI
 
@@ -9,6 +10,7 @@ from ...benchmark_result import get_ts_converged_reason_str
 from ...problem import Problem, ProblemKind
 from .model import WoundDressingProblem, WoundDressingSolver
 from .parameters import (
+    ConstitutiveModel,
     get_char_scales,
     get_default_adaptive_params,
     get_default_physical_params,
@@ -34,6 +36,7 @@ class WoundDressingBenchProblem(Problem):
 
     def run_transient_benchmark(self, opts, result) -> None:
         params = dict(self._params)
+        params["S_init"] = opts.getReal("S_init", 0.06)
         params["Q0"] = opts.getReal("Q0", params["Q0"])
         params["Q_inf"] = opts.getReal("Q_inf", params["Q_inf"])
         params["tau"] = opts.getReal("tau", params["tau"])
@@ -48,14 +51,18 @@ class WoundDressingBenchProblem(Problem):
         ny = opts.getInt("ny", 40)
         nz = opts.getInt("nz", 6)
         dimension = opts.getInt("dimension", 3)
+        model_name = opts.getString("constitutive_model", "smooth_exponential")
+        if model_name not in ("van_genuchten_mualem", "exponential", "smooth_exponential"):
+            raise ValueError(f"Unknown constitutive model: {model_name}")
+        constitutive_model = cast(ConstitutiveModel, model_name)
         t_tilde_final = opts.getReal("T_tilde", 0.5)
         t_star = opts.getReal("t_star", 1.0)
         save_vtx = bool(opts.getBool("wd_save_vtx", False))
 
         scales = get_char_scales(params)
-        nd = get_nondim_params(params, scales)
+        nd = get_nondim_params(params, scales, constitutive_model=constitutive_model)
         self._problem = WoundDressingProblem(
-            nd, nx=nx, ny=ny, nz=nz, dimension=dimension
+            nd, nx=nx, ny=ny, nz=nz, dimension=dimension, constitutive_model=constitutive_model
         )
 
         output_path = None
@@ -73,6 +80,7 @@ class WoundDressingBenchProblem(Problem):
             T_tilde=float(t_tilde_final),
             t_star=float(t_star),
             verb=0,
+            collect_diagnostics=False,
         )
         solver.run()
         t2 = MPI.Wtime()
@@ -99,5 +107,10 @@ class WoundDressingBenchProblem(Problem):
         result.converged_reason_string = get_ts_converged_reason_str(
             solver.converged_reason
         )
-        result.success = solver.converged_reason > 0
+        result.success = (
+            solver.converged_reason > 0
+            and solver.final_time >= t_tilde_final - 1e-12 * abs(t_tilde_final)
+        )
         result.residual = self._problem.p.x.petsc_vec.norm()
+        result.details["constitutive_model"] = constitutive_model
+        result.details["effective_solver"] = solver.effective_solver
